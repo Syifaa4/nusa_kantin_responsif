@@ -15,54 +15,59 @@ class MenuScreen extends StatelessWidget {
     viewModel.tambah(m, jumlah, catatan);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('${m.nama} ditambahkan'), duration: const Duration(seconds: 1)));
+      ..showSnackBar(SnackBar(content: Text(viewModel.t.ditambahkan(m.namaLokal(viewModel.t.en))), duration: const Duration(seconds: 1)));
   }
 
   @override
   Widget build(BuildContext context) {
     final size = windowSizeOf(context);
+    final t = viewModel.t;
+
     final header = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 16),
+      padding: const EdgeInsets.symmetric(vertical: 12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('NusaKantin', style: Theme.of(context).textTheme.headlineMedium?.copyWith(color: navy, fontWeight: FontWeight.w900)),
-        const Text('Mau makan apa hari ini?'),
+        Text(t.tagline, style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: navy, fontWeight: FontWeight.w900)),
         const SizedBox(height: 12),
-        const Card(
+        Card(
           color: Colors.white,
           margin: EdgeInsets.zero,
           child: Padding(
-            padding: EdgeInsets.all(14),
+            padding: const EdgeInsets.all(14),
             child: Row(children: [
-              CircleAvatar(radius: 24, child: Text('AD', textScaler: TextScaler.noScaling)),
-              SizedBox(width: 12),
+              const CircleAvatar(radius: 24, child: Text('AD', textScaler: TextScaler.noScaling)),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text.rich(TextSpan(text: 'Alexander Draco ', style: TextStyle(fontWeight: FontWeight.bold), children: [
+                  const Text.rich(TextSpan(text: 'Alexander Draco ', style: TextStyle(fontWeight: FontWeight.bold), children: [
                     WidgetSpan(child: Icon(Icons.verified, size: 18, color: Colors.blue)),
                   ])),
-                  Text("Teknik Informatika '22", style: TextStyle(color: slate)),
+                  Text(t.jurusan, style: const TextStyle(color: slate)),
                 ]),
               ),
             ]),
           ),
         ),
         const SizedBox(height: 12),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [navy, Color(0xFF3F66A8)]),
-            borderRadius: BorderRadius.circular(24),
+        // Pencarian: ikut memfilter daftar (HP) maupun grid (tablet).
+        TextFormField(
+          initialValue: viewModel.query,
+          onChanged: viewModel.cari,
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            hintText: t.cari,
+            prefixIcon: const Icon(Icons.search),
+            filled: true,
+            fillColor: Colors.white,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none),
           ),
-          child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Gratis antar 🛵', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
-            Text('Untuk belanja mulai Rp 30.000', style: TextStyle(color: Colors.white)),
-          ]),
         ),
+        const SizedBox(height: 12),
+        _Promo(viewModel: viewModel),
         const SizedBox(height: 12),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final k in viewModel.daftarKategori)
-            ChoiceChip(label: Text(k), selected: k == viewModel.kategori, onSelected: (_) => viewModel.pilihKategori(k)),
+            ChoiceChip(label: Text(t.kategori(k)), selected: k == viewModel.kategori, onSelected: (_) => viewModel.pilihKategori(k)),
         ]),
       ]),
     );
@@ -73,6 +78,7 @@ class MenuScreen extends StatelessWidget {
           useSafeArea: true,
           showDragHandle: true,
           builder: (sheet) => MenuDetail(
+            t: t,
             item: m,
             onAdd: (jumlah, catatan) {
               Navigator.pop(sheet);
@@ -82,27 +88,79 @@ class MenuScreen extends StatelessWidget {
         );
 
     if (size == WindowSize.compact) {
-      return MenuList(header: header, items: viewModel.menu, onAdd: bukaDetail, onTap: bukaDetail);
+      return MenuList(t: t, header: header, items: viewModel.menu, onAdd: bukaDetail, onTap: bukaDetail);
     }
     final dipilih = viewModel.dipilih;
     return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Expanded(child: MenuGrid(header: header, items: viewModel.menu, selected: dipilih, onTap: viewModel.pilih)),
+      Expanded(child: MenuGrid(t: t, header: header, items: viewModel.menu, selected: dipilih, onTap: viewModel.pilih)),
       Padding(
-        padding: const EdgeInsets.fromLTRB(0, 12, 12, 12),
+        padding: const EdgeInsets.fromLTRB(0, 4, 12, 12),
         child: SizedBox(
           width: size == WindowSize.expanded ? 360 : 248,
           child: Material(
             color: Colors.white,
             borderRadius: BorderRadius.circular(28),
             clipBehavior: Clip.antiAlias,
-            child: MenuDetail(
-              key: ValueKey(dipilih.id),
-              item: dipilih,
-              onAdd: (jumlah, catatan) => _tambah(context, dipilih, jumlah, catatan),
-            ),
+            child: dipilih == null
+                ? Center(child: Padding(padding: const EdgeInsets.all(20), child: Text(t.pilihMenu, textAlign: TextAlign.center)))
+                : MenuDetail(
+                    key: ValueKey('${dipilih.id}-${t.lang.name}'),
+                    t: t,
+                    item: dipilih,
+                    onAdd: (jumlah, catatan) => _tambah(context, dipilih, jumlah, catatan),
+                  ),
           ),
         ),
       ),
     ]);
+  }
+}
+
+/// Carousel promo horizontal. Tingginya mengikuti isi (IntrinsicHeight),
+/// jadi tidak overflow walau teks diperbesar.
+class _Promo extends StatelessWidget {
+  const _Promo({required this.viewModel});
+
+  final MenuViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = viewModel.t;
+    final promo = <(String, String, Color, String?)>[
+      (t.promoAntarJudul, t.promoAntarIsi, navy, null),
+      (t.promoMinumJudul, t.promoMinumIsi, const Color(0xFF3F66A8), 'Minuman'),
+      (t.promoMakanJudul, t.promoMakanIsi, const Color(0xFFC8862B), 'Makanan'),
+      (t.promoMejaJudul, t.promoMejaIsi, slate, null),
+    ];
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          for (final (judul, isi, warna, kategori) in promo)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: SizedBox(
+                width: 220,
+                child: Material(
+                  color: warna,
+                  borderRadius: BorderRadius.circular(24),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: kategori == null ? null : () => viewModel.pilihKategori(kategori),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Text(judul, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
+                        const SizedBox(height: 4),
+                        Text(isi, style: const TextStyle(color: Colors.white)),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ]),
+      ),
+    );
   }
 }
